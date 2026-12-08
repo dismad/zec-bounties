@@ -54,6 +54,7 @@ import {
 import { ProfileLink } from "@/components/profile-link";
 import { ZecToUsd } from "./ZecToUsd";
 import { ZecIcon } from "@/components/zec-icon";
+import { categoryEmoji } from "@/lib/categoryEmoji";
 import { BountyChat } from "@/components/bounty-chat";
 import { LinkListInput } from "@/components/link-list-input";
 import { MarkdownContent, MarkdownEditor } from "@/components/ui/markdown";
@@ -87,21 +88,6 @@ const STATUS_BADGE: Record<string, string> = {
   pending:
     "text-yellow-700 dark:text-yellow-400 border-yellow-300 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20",
 };
-
-// Keys match both "Design and Videos" and slugs like "design-and-videos"
-const CATEGORY_EMOJI: Record<string, string> = {
-  writing: "✍️",
-  "design-and-videos": "🎨",
-  "web-development": "💻",
-};
-
-function categoryEmoji(categoryId?: string) {
-  const key = categoryId
-    ?.toLowerCase()
-    .replace(/[^a-z]+/g, "-")
-    .replace(/^-|-$/g, "");
-  return key ? CATEGORY_EMOJI[key] : undefined;
-}
 
 // ~4 lines of text-sm / leading-relaxed
 const DESC_COLLAPSED_PX = 92;
@@ -711,20 +697,20 @@ export function BountyDetailModal({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-xl max-h-[85vh] imd:max-h-[90vh] overflow-y-auto p-4 sam:p-5 md:p-6 gap-0">
+      <DialogContent className="sm:max-w-xl max-h-[85vh] imd:max-h-[90vh] overflow-y-auto overflow-x-hidden p-4 sam:p-5 md:p-6 gap-0 [&>*]:min-w-0">
         {/* ── Header ── */}
         <DialogHeader className="space-y-1.5 text-left">
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge
               variant="secondary"
-              className="text-[11px] font-normal capitalize"
+              className="max-w-full text-[11px] font-normal capitalize"
             >
               {categoryEmoji(bounty.categoryId) && (
-                <span aria-hidden="true" className="mr-1">
+                <span aria-hidden="true" className="mr-1 shrink-0">
                   {categoryEmoji(bounty.categoryId)}
                 </span>
               )}
-              {bounty.categoryId}
+              <span className="truncate">{bounty.categoryId}</span>
             </Badge>
             <Badge
               variant="outline"
@@ -751,7 +737,7 @@ export function BountyDetailModal({
           </div>
 
           <div className="flex items-start justify-between gap-2">
-            <DialogTitle className="flex-1 text-base sam:text-lg font-semibold leading-snug">
+            <DialogTitle className="min-w-0 flex-1 text-base sam:text-lg font-semibold leading-snug break-words [overflow-wrap:anywhere]">
               {isEditingBounty ? (
                 <input
                   value={bEditTitle}
@@ -861,7 +847,7 @@ export function BountyDetailModal({
             <div className="flex items-center gap-2 text-xl sam:text-2xl font-bold tabular-nums">
               {isEditingBounty ? (
                 <>
-                  <ZecIcon className="h-6 w-6 sam:h-7 sam:w-7" />
+                  <ZecIcon className="h-6 w-6 sam:h-7 sam:w-7" size={24} />
                   <input
                     type="number"
                     min="0"
@@ -874,8 +860,8 @@ export function BountyDetailModal({
                 </>
               ) : (
                 <>
-                  <ZecIcon className="h-6 w-6 sam:h-7 sam:w-7" />
-                  <span>{bounty.bountyAmount}</span>
+                  <ZecIcon className="h-6 w-6 sam:h-7 sam:w-7" size={24} />
+                  <span>{Number(bounty.bountyAmount).toFixed(4)}</span>
                 </>
               )}
             </div>
