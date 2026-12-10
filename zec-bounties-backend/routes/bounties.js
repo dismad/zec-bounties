@@ -447,6 +447,7 @@ router.post("/", authenticate, requireTaskCreation, async (req, res) => {
       timeToComplete,
       assignee,
       categoryId,
+      difficulty,
       chain,
       teamId,
       targetRepo,
@@ -527,6 +528,7 @@ router.post("/", authenticate, requireTaskCreation, async (req, res) => {
         createdBy: req.user.id,
         assignee: resolvedAssignee,
         isApproved: resolvedIsApproved,
+        difficulty: difficulty || "EASY",
         ...(isHunter &&
           teamId && {
             suggestionReviewStatus: "PENDING",
@@ -1493,6 +1495,7 @@ router.patch("/:id/suggestion-review", authenticate, async (req, res) => {
         "description",
         "bountyAmount",
         "timeToComplete",
+        "difficulty",
       ]) {
         if (req.body[field] !== undefined) changes[field] = req.body[field];
       }
@@ -2045,6 +2048,28 @@ router.patch(
               let newBountyStatus = submission.bounty.status;
 
               if (status === "approved") {
+                // Approval makes the submitter the bounty's payee, so they must
+                // still be on the roster. A submission from someone since
+                // removed must not be approvable — that would reinstate them as
+                // the paid assignee.
+                const submitterAssigned =
+                  submission.bounty.assignee === submission.submittedBy ||
+                  !!(await tx.bountyAssignee.findUnique({
+                    where: {
+                      bountyId_userId: {
+                        bountyId: submission.bounty.id,
+                        userId: submission.submittedBy,
+                      },
+                    },
+                    select: { userId: true },
+                  }));
+                if (!submitterAssigned) {
+                  return {
+                    statusCode: 400,
+                    error:
+                      "Cannot approve: the submitter is no longer assigned to this bounty",
+                  };
+                }
                 if (submission.bounty.status !== "DONE") {
                   newBountyStatus = "DONE";
                 }
@@ -2211,6 +2236,31 @@ router.patch("/submissions/:submissionId", authenticate, async (req, res) => {
       return res
         .status(403)
         .json({ error: "You can only edit submissions you filed" });
+    }
+
+    // The editor must still be assigned to the bounty (admins exempt). A
+    // "needs_revision" edit resubmits the work and re-opens the bounty with the
+    // submitter as the implicit payee, so a removed assignee editing their old
+    // submission would otherwise climb back onto the bounty and be paid on a
+    // later approval.
+    if (req.user.role !== "ADMIN") {
+      const [rosterRow, bountyRow] = await Promise.all([
+        prisma.bountyAssignee.findUnique({
+          where: {
+            bountyId_userId: { bountyId: submission.bountyId, userId },
+          },
+          select: { userId: true },
+        }),
+        prisma.bounty.findUnique({
+          where: { id: submission.bountyId },
+          select: { assignee: true },
+        }),
+      ]);
+      if (!rosterRow && bountyRow?.assignee !== userId) {
+        return res
+          .status(403)
+          .json({ error: "You are no longer assigned to this bounty" });
+      }
     }
 
     if (submission.status === "pending") {
@@ -3727,6 +3777,9 @@ router.put("/:id", authenticate, async (req, res) => {
         ...(req.body.timeToComplete && {
           timeToComplete: new Date(req.body.timeToComplete),
         }),
+        ...(req.body.difficulty !== undefined && {
+          difficulty: req.body.difficulty,
+        }),
         ...(req.body.assignee !== undefined && { assignee: req.body.assignee }),
         ...(chainChanged && { chain: req.body.chain }),
         ...(req.body.isApproved !== undefined && {
@@ -3767,6 +3820,7 @@ router.put("/:id", authenticate, async (req, res) => {
         "description",
         "bountyAmount",
         "timeToComplete",
+        "difficulty",
         "chain",
         "teamId",
       ].filter((k) =>
